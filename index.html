@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalPDF Studio — Client-Side PDF & Image Toolkit</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- pdf-lib untuk manipulasi struktur PDF (Merge & Split lossless) -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <!-- pdf.js v3 UMD untuk render halaman PDF ke Canvas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- jsPDF & JSZip untuk output PDF dan arsip ZIP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+
+  <div class="max-w-5xl mx-auto px-4 py-8">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-6 mb-6">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <h1 class="text-2xl font-bold tracking-tight text-white">LocalPDF Studio</h1>
+          <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800/70">
+            Client-Side • Tanpa Upload
+          </span>
+        </div>
+        <p class="text-sm text-slate-400 mt-1">Konversi gambar, gabung, pisah, dan kompres PDF langsung di browser perangkatmu.</p>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-900/80 p-1.5 rounded-xl border border-slate-800 mb-8">
+      <button data-tab="img-to-pdf" class="tab-btn active px-3 py-2.5 rounded-lg text-sm font-medium transition bg-indigo-600 text-white">
+        Gambar ke PDF
+      </button>
+      <button data-tab="merge" class="tab-btn px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white">
+        Gabung PDF
+      </button>
+      <button data-tab="split" class="tab-btn px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white">
+        Pisah PDF
+      </button>
+      <button data-tab="to-image" class="tab-btn px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white">
+        PDF ke Gambar
+      </button>
+      <button data-tab="compress" class="tab-btn px-3 py-2.5 rounded-lg text-sm font-medium transition text-slate-400 hover:text-white">
+        Kompres PDF
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: IMAGE TO PDF ==================== -->
+    <section id="tab-img-to-pdf" class="tab-panel space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Ukuran & Orientasi Kertas</label>
+          <select id="imgPdfPageSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200">
+            <option value="a4-p" selected>A4 Potret (Margin 10mm)</option>
+            <option value="a4-l">A4 Lanskap (Margin 10mm)</option>
+            <option value="fit">Sesuai Dimensi Foto (Tanpa Margin)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Optimasi Ukuran Foto</label>
+          <select id="imgPdfQualitySelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200">
+            <option value="0.9">Kualitas Tinggi (90%)</option>
+            <option value="0.75" selected>Seimbang (75% — Hemat Ukuran)</option>
+            <option value="0.55">Ringan (55% — Ukuran Kecil)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="imgPdfDrop" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-900/40 rounded-xl p-8 text-center cursor-pointer transition">
+        <input id="imgPdfInput" type="file" multiple accept="image/jpeg,image/png,image/webp" class="hidden" />
+        <p class="text-base font-medium text-slate-200">Pilih atau tarik banyak foto ke sini (JPG, PNG, WebP)</p>
+        <p class="text-xs text-slate-400 mt-1">Atur urutan halaman naik/turun sebelum dikonversi menjadi satu file PDF</p>
+      </div>
+
+      <div id="imgPdfControls" class="hidden flex flex-wrap items-center justify-between gap-3">
+        <span id="imgPdfSummary" class="text-sm text-slate-300">0 foto dipilih</span>
+        <div class="flex flex-wrap gap-2">
+          <button id="imgPdfClearBtn" class="px-3 py-2 text-xs text-rose-400 hover:text-rose-300">Reset</button>
+          <button id="imgPdfZipBtn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-medium px-4 py-2.5 rounded-lg transition">
+            Unduh Foto (.ZIP)
+          </button>
+          <button id="imgPdfRunBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition">
+            Buat & Unduh PDF
+          </button>
+        </div>
+      </div>
+
+      <div id="imgPdfList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 2: MERGE PDF ==================== -->
+    <section id="tab-merge" class="tab-panel hidden space-y-5">
+      <div id="mergeDrop" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-900/40 rounded-xl p-8 text-center cursor-pointer transition">
+        <input id="mergeInput" type="file" multiple accept="application/pdf" class="hidden" />
+        <p class="text-base font-medium text-slate-200">Pilih atau tarik beberapa file PDF ke sini</p>
+        <p class="text-xs text-slate-400 mt-1">Urutan file bisa diatur naik/turun sebelum digabungkan</p>
+      </div>
+
+      <div id="mergeControls" class="hidden flex items-center justify-between">
+        <span id="mergeSummary" class="text-sm text-slate-300">0 file</span>
+        <div class="flex gap-2">
+          <button id="mergeClearBtn" class="px-3 py-2 text-xs text-rose-400 hover:text-rose-300">Reset</button>
+          <button id="mergeRunBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition">
+            Gabung & Unduh PDF
+          </button>
+        </div>
+      </div>
+
+      <div id="mergeList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- ==================== TAB 3: SPLIT PDF ==================== -->
+    <section id="tab-split" class="tab-panel hidden space-y-5">
+      <div id="splitDrop" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-900/40 rounded-xl p-8 text-center cursor-pointer transition">
+        <input id="splitInput" type="file" accept="application/pdf" class="hidden" />
+        <p class="text-base font-medium text-slate-200">Pilih satu file PDF yang ingin dipisah</p>
+        <p class="text-xs text-slate-400 mt-1">Ekstrak halaman tertentu atau pecah seluruh halaman menjadi ZIP</p>
+      </div>
+
+      <div id="splitWorkspace" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
+          <div>
+            <p id="splitFileName" class="font-medium text-slate-200">dokumen.pdf</p>
+            <p id="splitPageCount" class="text-xs text-indigo-400 mt-0.5">Total: 0 halaman</p>
+          </div>
+          <button id="splitResetBtn" class="text-xs text-rose-400 hover:text-rose-300">Ganti File</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Opsi A: Ekstrak Rentang -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-4 space-y-3">
+            <h3 class="text-sm font-semibold text-white">Mode 1: Ekstrak Rentang Halaman</h3>
+            <p class="text-xs text-slate-400">Masukkan nomor halaman dipisah koma atau tanda hubung (contoh: <code class="text-indigo-400">1-3, 5, 8</code>)</p>
+            <input id="splitRangeInput" type="text" placeholder="Contoh: 1-3, 5"
+              class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500" />
+            <button id="splitExtractBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium py-2 rounded-lg transition">
+              Unduh Halaman Terpilih (.PDF)
+            </button>
+          </div>
+
+          <!-- Opsi B: Pisah Semua -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Mode 2: Pecah Tiap Halaman</h3>
+              <p class="text-xs text-slate-400 mt-1">Setiap halaman akan disimpan sebagai file PDF terpisah dan dikemas dalam satu arsip ZIP.</p>
+            </div>
+            <button id="splitAllZipBtn" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-medium py-2 rounded-lg transition">
+              Pisah Semua Halaman (.ZIP)
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: PDF TO IMAGE ==================== -->
+    <section id="tab-to-image" class="tab-panel hidden space-y-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Format Gambar Output</label>
+          <select id="imgFormatSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200">
+            <option value="image/jpeg" selected>JPEG (Ringan & Cepat)</option>
+            <option value="image/png">PNG (Tajam / Teks Jelas)</option>
+            <option value="image/webp">WebP (Ukuran Kecil)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Resolusi Render</label>
+          <select id="imgScaleSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200">
+            <option value="1">1.0x (Standar Layar)</option>
+            <option value="1.5" selected>1.5x (HD — Direkomendasikan)</option>
+            <option value="2">2.0x (Tinggi / Cetak)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="pdfImgDrop" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-900/40 rounded-xl p-8 text-center cursor-pointer transition">
+        <input id="pdfImgInput" type="file" accept="application/pdf" class="hidden" />
+        <p class="text-base font-medium text-slate-200">Pilih file PDF untuk diubah menjadi gambar</p>
+        <p class="text-xs text-slate-400 mt-1">Setiap halaman dirender lokal menggunakan mesin PDF.js</p>
+      </div>
+
+      <div id="pdfImgStatus" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <span id="pdfImgProgressText" class="text-sm text-slate-300">Memproses...</span>
+        <button id="pdfImgZipBtn" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition">
+          Unduh Semua Gambar (.ZIP)
+        </button>
+      </div>
+
+      <div id="pdfImgGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB 5: COMPRESS PDF ==================== -->
+    <section id="tab-compress" class="tab-panel hidden space-y-5">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex-1">
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Profil Kompresi</label>
+          <select id="compressPreset" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200">
+            <option value="extreme">Kompresi Ekstrem (Skala 1.0x, Kualitas 45% — Ukuran Terkecil)</option>
+            <option value="balanced" selected>Seimbang (Skala 1.3x, Kualitas 65% — Teks Tetap Terbaca)</option>
+            <option value="high">Kualitas Tinggi (Skala 1.6x, Kualitas 82% — Minim Penurunan)</option>
+          </select>
+        </div>
+        <p class="text-xs text-slate-400 sm:max-w-xs">
+          Catatan: Efektif untuk PDF hasil scan atau dokumen berisi banyak foto karena halaman dikodekan ulang sebagai JPEG teroptimasi.
+        </p>
+      </div>
+
+      <div id="compressDrop" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 bg-slate-900/40 rounded-xl p-8 text-center cursor-pointer transition">
+        <input id="compressInput" type="file" accept="application/pdf" class="hidden" />
+        <p class="text-base font-medium text-slate-200">Pilih file PDF yang ingin dikecilkan ukurannya</p>
+        <p class="text-xs text-slate-400 mt-1">Pemrosesan berjalan bertahap per halaman di browser</p>
+      </div>
+
+      <div id="compressResult" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <span id="compressStatusText" class="text-sm font-medium text-slate-200">Menyiapkan...</span>
+          <span id="compressPercentBadge" class="hidden px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800"></span>
+        </div>
+        <div class="w-full bg-slate-950 rounded-full h-2 overflow-hidden">
+          <div id="compressProgressBar" class="bg-indigo-500 h-2 transition-all duration-200" style="width: 0%"></div>
+        </div>
+        <div id="compressDownloadRow" class="hidden flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+          <p id="compressSizeDetail" class="text-sm text-slate-300"></p>
+          <button id="compressDownloadBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition">
+            Unduh PDF Terkompresi
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Konfigurasi Worker PDF.js
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const { PDFDocument } = PDFLib;
+
+    // Utilitas Umum
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    function setupDropzone(dropEl, inputEl, onFiles) {
+      dropEl.addEventListener('click', () => inputEl.click());
+      inputEl.addEventListener('change', (e) => {
+        if (e.target.files.length) onFiles(e.target.files);
+        inputEl.value = '';
+      });
+      dropEl.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropEl.classList.add('border-indigo-500', 'bg-slate-900');
+      });
+      dropEl.addEventListener('dragleave', () => {
+        dropEl.classList.remove('border-indigo-500', 'bg-slate-900');
+      });
+      dropEl.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropEl.classList.remove('border-indigo-500', 'bg-slate-900');
+        if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+      });
+    }
+
+    // Navigasi Tab
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('bg-indigo-600', 'text-white');
+          b.classList.add('text-slate-400');
+        });
+        btn.classList.add('bg-indigo-600', 'text-white');
+        btn.classList.remove('text-slate-400');
+
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-panel').forEach(panel => {
+          panel.classList.toggle('hidden', panel.id !== `tab-${target}`);
+        });
+      });
+    });
+
+    // =========================================================================
+    // 1. LOGIKA IMAGE TO PDF
+    // =========================================================================
+    const imgPdfItems = []; // { file, name, originalSize, previewUrl, dataUrl, blob, compressedSize, width, height }
+    const imgPdfListEl = document.getElementById('imgPdfList');
+    const imgPdfControlsEl = document.getElementById('imgPdfControls');
+    const imgPdfSummaryEl = document.getElementById('imgPdfSummary');
+
+    function prepareImageForPdf(file, quality) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const objUrl = URL.createObjectURL(file);
+
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+
+          // Batasi sisi terpanjang ke 2400px agar foto kamera resolusi besar tidak membebani RAM
+          const maxDim = 2400;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+
+          // Latar putih agar PNG transparan tidak menjadi hitam saat dikonversi ke JPEG
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          canvas.toBlob((blob) => {
+            if (!blob) return reject(new Error('Gagal memproses gambar'));
+            resolve({
+              dataUrl,
+              blob,
+              previewUrl: URL.createObjectURL(blob),
+              compressedSize: blob.size,
+              width: w,
+              height: h
+            });
+          }, 'image/jpeg', quality);
+        };
+
+        img.onerror = () => reject(new Error('Gambar tidak valid'));
+        img.src = objUrl;
+      });
+    }
+
+    async function reprocessImgPdf() {
+      const quality = parseFloat(document.getElementById('imgPdfQualitySelect').value);
+      for (const item of imgPdfItems) {
+        const res = await prepareImageForPdf(item.file, quality);
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        Object.assign(item, res);
+      }
+      renderImgPdfList();
+    }
+
+    setupDropzone(document.getElementById('imgPdfDrop'), document.getElementById('imgPdfInput'), async (files) => {
+      const validFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+      if (!validFiles.length) return;
+
+      for (const file of validFiles) {
+        imgPdfItems.push({
+          file,
+          name: file.name.replace(/\.[^/.]+$/, ''),
+          originalSize: file.size,
+          previewUrl: null,
+          dataUrl: null,
+          blob: null,
+          compressedSize: 0,
+          width: 0,
+          height: 0
+        });
+      }
+      await reprocessImgPdf();
+    });
+
+    document.getElementById('imgPdfQualitySelect').addEventListener('change', () => {
+      if (imgPdfItems.length) reprocessImgPdf();
+    });
+
+    function renderImgPdfList() {
+      imgPdfControlsEl.classList.toggle('hidden', imgPdfItems.length === 0);
+      const totalSize = imgPdfItems.reduce((acc, item) => acc + item.compressedSize, 0);
+      imgPdfSummaryEl.textContent = `${imgPdfItems.length} foto • Estimasi ukuran PDF: ~${formatBytes(totalSize)}`;
+
+      imgPdfListEl.innerHTML = imgPdfItems.map((item, idx) => `
+        <div class="flex items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-xs font-mono text-slate-500 w-5">${idx + 1}.</span>
+            <img src="${item.previewUrl}" alt="${item.name}" class="w-12 h-12 object-cover rounded-lg bg-slate-950 border border-slate-800 shrink-0" />
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-slate-200 truncate">${item.name}</p>
+              <p class="text-xs text-slate-400">${item.width}×${item.height}px • ${formatBytes(item.originalSize)} → <span class="text-emerald-400">${formatBytes(item.compressedSize)}</span></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="moveImgPdf(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Naik" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs">↑</button>
+            <button onclick="moveImgPdf(${idx}, 1)" ${idx === imgPdfItems.length - 1 ? 'disabled' : ''} title="Turun" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs">↓</button>
+            <button onclick="removeImgPdf(${idx})" title="Hapus" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-400 hover:text-white text-xs">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.moveImgPdf = (idx, dir) => {
+      const target = idx + dir;
+      if (target < 0 || target >= imgPdfItems.length) return;
+      [imgPdfItems[idx], imgPdfItems[target]] = [imgPdfItems[target], imgPdfItems[idx]];
+      renderImgPdfList();
+    };
+
+    window.removeImgPdf = (idx) => {
+      const [removed] = imgPdfItems.splice(idx, 1);
+      if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+      renderImgPdfList();
+    };
+
+    document.getElementById('imgPdfClearBtn').addEventListener('click', () => {
+      imgPdfItems.forEach(item => item.previewUrl && URL.revokeObjectURL(item.previewUrl));
+      imgPdfItems.length = 0;
+      renderImgPdfList();
+    });
+
+    document.getElementById('imgPdfZipBtn').addEventListener('click', async () => {
+      if (!imgPdfItems.length) return;
+      const zip = new JSZip();
+      imgPdfItems.forEach((item, i) => {
+        zip.file(`${String(i + 1).padStart(2, '0')}_${item.name}.jpg`, item.blob);
+      });
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      triggerDownload(zipBlob, 'foto-terkompresi.zip');
+    });
+
+    document.getElementById('imgPdfRunBtn').addEventListener('click', () => {
+      if (!imgPdfItems.length) return;
+      const { jsPDF } = window.jspdf;
+      const mode = document.getElementById('imgPdfPageSelect').value;
+      let doc = null;
+
+      imgPdfItems.forEach((item, idx) => {
+        if (mode === 'fit') {
+          const orientation = item.width > item.height ? 'l' : 'p';
+          if (idx === 0) {
+            doc = new jsPDF({ orientation, unit: 'px', format: [item.width, item.height] });
+          } else {
+            doc.addPage([item.width, item.height], orientation);
+          }
+          doc.addImage(item.dataUrl, 'JPEG', 0, 0, item.width, item.height, undefined, 'FAST');
+        } else {
+          const isLandscape = mode === 'a4-l';
+          const orientation = isLandscape ? 'l' : 'p';
+          const pageW = isLandscape ? 297 : 210;
+          const pageH = isLandscape ? 210 : 297;
+          const margin = 10;
+
+          if (idx === 0) {
+            doc = new jsPDF({ orientation, unit: 'mm', format: 'a4' });
+          } else {
+            doc.addPage('a4', orientation);
+          }
+
+          const maxW = pageW - margin * 2;
+          const maxH = pageH - margin * 2;
+          const ratio = Math.min(maxW / item.width, maxH / item.height);
+          const drawW = item.width * ratio;
+          const drawH = item.height * ratio;
+          const x = (pageW - drawW) / 2;
+          const y = (pageH - drawH) / 2;
+
+          doc.addImage(item.dataUrl, 'JPEG', x, y, drawW, drawH, undefined, 'FAST');
+        }
+      });
+
+      doc.save('gambar-ke-pdf.pdf');
+    });
+
+    // =========================================================================
+    // 2. LOGIKA MERGE PDF
+    // =========================================================================
+    const mergeFiles = []; // { name, size, pageCount, buffer }
+    const mergeListEl = document.getElementById('mergeList');
+    const mergeControlsEl = document.getElementById('mergeControls');
+    const mergeSummaryEl = document.getElementById('mergeSummary');
+
+    setupDropzone(document.getElementById('mergeDrop'), document.getElementById('mergeInput'), async (files) => {
+      for (const file of files) {
+        if (file.type !== 'application/pdf') continue;
+        try {
+          const buffer = await file.arrayBuffer();
+          const pdfDoc = await PDFDocument.load(buffer);
+          mergeFiles.push({
+            name: file.name,
+            size: file.size,
+            pageCount: pdfDoc.getPageCount(),
+            buffer
+          });
+        } catch (err) {
+          alert(`Gagal membaca "${file.name}". Pastikan file tidak terkunci password.`);
+        }
+      }
+      renderMergeList();
+    });
+
+    function renderMergeList() {
+      mergeControlsEl.classList.toggle('hidden', mergeFiles.length === 0);
+      const totalPages = mergeFiles.reduce((acc, f) => acc + f.pageCount, 0);
+      mergeSummaryEl.textContent = `${mergeFiles.length} file dipilih • Total ${totalPages} halaman`;
+
+      mergeListEl.innerHTML = mergeFiles.map((item, idx) => `
+        <div class="flex items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-xl px-4 py-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="text-xs font-mono text-slate-500 w-5">${idx + 1}.</span>
+            <div class="min-w-0">
+              <p class="text-sm font-medium text-slate-200 truncate">${item.name}</p>
+              <p class="text-xs text-slate-400">${item.pageCount} halaman • ${formatBytes(item.size)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="moveMerge(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs">↑</button>
+            <button onclick="moveMerge(${idx}, 1)" ${idx === mergeFiles.length - 1 ? 'disabled' : ''} class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs">↓</button>
+            <button onclick="removeMerge(${idx})" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-600/80 text-slate-400 hover:text-white text-xs">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.moveMerge = (idx, dir) => {
+      const target = idx + dir;
+      if (target < 0 || target >= mergeFiles.length) return;
+      [mergeFiles[idx], mergeFiles[target]] = [mergeFiles[target], mergeFiles[idx]];
+      renderMergeList();
+    };
+
+    window.removeMerge = (idx) => {
+      mergeFiles.splice(idx, 1);
+      renderMergeList();
+    };
+
+    document.getElementById('mergeClearBtn').addEventListener('click', () => {
+      mergeFiles.length = 0;
+      renderMergeList();
+    });
+
+    document.getElementById('mergeRunBtn').addEventListener('click', async () => {
+      if (!mergeFiles.length) return;
+      const mergedPdf = await PDFDocument.create();
+      for (const item of mergeFiles) {
+        const srcDoc = await PDFDocument.load(item.buffer);
+        const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+        copiedPages.forEach(page => mergedPdf.addPage(page));
+      }
+      const bytes = await mergedPdf.save();
+      triggerDownload(new Blob([bytes], { type: 'application/pdf' }), 'hasil-gabung.pdf');
+    });
+
+    // =========================================================================
+    // 3. LOGIKA SPLIT PDF
+    // =========================================================================
+    let splitSource = null; // { name, buffer, totalPages }
+
+    setupDropzone(document.getElementById('splitDrop'), document.getElementById('splitInput'), async (files) => {
+      const file = files[0];
+      if (!file || file.type !== 'application/pdf') return;
+      try {
+        const buffer = await file.arrayBuffer();
+        const doc = await PDFDocument.load(buffer);
+        splitSource = {
+          name: file.name.replace(/\.pdf$/i, ''),
+          buffer,
+          totalPages: doc.getPageCount()
+        };
+        document.getElementById('splitFileName').textContent = file.name;
+        document.getElementById('splitPageCount').textContent = `Total: ${splitSource.totalPages} halaman`;
+        document.getElementById('splitRangeInput').value = `1-${Math.min(3, splitSource.totalPages)}`;
+        document.getElementById('splitWorkspace').classList.remove('hidden');
+      } catch (err) {
+        alert('Gagal membuka PDF. Pastikan file tidak terenkripsi password.');
+      }
+    });
+
+    document.getElementById('splitResetBtn').addEventListener('click', () => {
+      splitSource = null;
+      document.getElementById('splitWorkspace').classList.add('hidden');
+    });
+
+    function parsePageRanges(input, maxPages) {
+      const indices = [];
+      const parts = input.split(',');
+      for (const rawPart of parts) {
+        const part = rawPart.trim();
+        if (!part) continue;
+        if (part.includes('-')) {
+          const [startStr, endStr] = part.split('-');
+          const start = parseInt(startStr, 10);
+          const end = parseInt(endStr, 10);
+          if (!isNaN(start) && !isNaN(end) && start <= end) {
+            for (let p = Math.max(1, start); p <= Math.min(maxPages, end); p++) {
+              indices.push(p - 1);
+            }
+          }
+        } else {
+          const page = parseInt(part, 10);
+          if (!isNaN(page) && page >= 1 && page <= maxPages) {
+            indices.push(page - 1);
+          }
+        }
+      }
+      return indices;
+    }
+
+    document.getElementById('splitExtractBtn').addEventListener('click', async () => {
+      if (!splitSource) return;
+      const rangeStr = document.getElementById('splitRangeInput').value;
+      const pageIndices = parsePageRanges(rangeStr, splitSource.totalPages);
+      if (!pageIndices.length) {
+        alert(`Format halaman tidak valid. Masukkan angka antara 1 sampai ${splitSource.totalPages}.`);
+        return;
+      }
+      const srcDoc = await PDFDocument.load(splitSource.buffer);
+      const outDoc = await PDFDocument.create();
+      const pages = await outDoc.copyPages(srcDoc, pageIndices);
+      pages.forEach(p => outDoc.addPage(p));
+      const bytes = await outDoc.save();
+      triggerDownload(new Blob([bytes], { type: 'application/pdf' }), `${splitSource.name}-ekstrak.pdf`);
+    });
+
+    document.getElementById('splitAllZipBtn').addEventListener('click', async () => {
+      if (!splitSource) return;
+      const srcDoc = await PDFDocument.load(splitSource.buffer);
+      const zip = new JSZip();
+      for (let i = 0; i < splitSource.totalPages; i++) {
+        const singleDoc = await PDFDocument.create();
+        const [copiedPage] = await singleDoc.copyPages(srcDoc, [i]);
+        singleDoc.addPage(copiedPage);
+        const bytes = await singleDoc.save();
+        zip.file(`${splitSource.name}-hal-${String(i + 1).padStart(2, '0')}.pdf`, bytes);
+      }
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      triggerDownload(zipBlob, `${splitSource.name}-semua-halaman.zip`);
+    });
+
+    // =========================================================================
+    // 4. LOGIKA PDF TO IMAGE
+    // =========================================================================
+    let renderedImages = []; // { filename, blob, url }
+
+    setupDropzone(document.getElementById('pdfImgDrop'), document.getElementById('pdfImgInput'), async (files) => {
+      const file = files[0];
+      if (!file || file.type !== 'application/pdf') return;
+
+      renderedImages.forEach(img => URL.revokeObjectURL(img.url));
+      renderedImages = [];
+
+      const gridEl = document.getElementById('pdfImgGrid');
+      const statusBox = document.getElementById('pdfImgStatus');
+      const progressText = document.getElementById('pdfImgProgressText');
+      const zipBtn = document.getElementById('pdfImgZipBtn');
+
+      gridEl.innerHTML = '';
+      statusBox.classList.remove('hidden');
+      zipBtn.classList.add('hidden');
+
+      const mimeType = document.getElementById('imgFormatSelect').value;
+      const scale = parseFloat(document.getElementById('imgScaleSelect').value);
+      const ext = mimeType.split('/')[1];
+      const baseName = file.name.replace(/\.pdf$/i, '');
+
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        progressText.textContent = `Merender halaman ${pageNum} dari ${pdf.numPages}...`;
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const blob = await new Promise(res => canvas.toBlob(res, mimeType, 0.9));
+        const url = URL.createObjectURL(blob);
+        const filename = `${baseName}-hal-${String(pageNum).padStart(2, '0')}.${ext}`;
+        renderedImages.push({ filename, blob, url });
+
+        const card = document.createElement('div');
+        card.className = 'bg-slate-900 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-2';
+        card.innerHTML = `
+          <img src="${url}" class="w-full h-40 object-contain bg-slate-950 rounded-lg" />
+          <div class="flex items-center justify-between text-xs px-1">
+            <span class="text-slate-400">Hal. ${pageNum} (${formatBytes(blob.size)})</span>
+            <a href="${url}" download="${filename}" class="text-indigo-400 hover:text-indigo-300 font-medium">Unduh</a>
+          </div>
+        `;
+        gridEl.appendChild(card);
+      }
+
+      progressText.textContent = `Selesai: ${pdf.numPages} halaman dikonversi ke ${ext.toUpperCase()}`;
+      zipBtn.classList.remove('hidden');
+    });
+
+    document.getElementById('pdfImgZipBtn').addEventListener('click', async () => {
+      if (!renderedImages.length) return;
+      const zip = new JSZip();
+      renderedImages.forEach(item => zip.file(item.filename, item.blob));
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      triggerDownload(zipBlob, 'pdf-ke-gambar.zip');
+    });
+
+    // =========================================================================
+    // 5. LOGIKA COMPRESS PDF
+    // =========================================================================
+    let compressedPdfBlob = null;
+    let compressedPdfName = 'compressed.pdf';
+
+    setupDropzone(document.getElementById('compressDrop'), document.getElementById('compressInput'), async (files) => {
+      const file = files[0];
+      if (!file || file.type !== 'application/pdf') return;
+
+      const presets = {
+        extreme: { scale: 1.0, quality: 0.45 },
+        balanced: { scale: 1.3, quality: 0.65 },
+        high: { scale: 1.6, quality: 0.82 }
+      };
+      const cfg = presets[document.getElementById('compressPreset').value];
+
+      const resultBox = document.getElementById('compressResult');
+      const statusText = document.getElementById('compressStatusText');
+      const progressBar = document.getElementById('compressProgressBar');
+      const badge = document.getElementById('compressPercentBadge');
+      const downloadRow = document.getElementById('compressDownloadRow');
+      const sizeDetail = document.getElementById('compressSizeDetail');
+
+      resultBox.classList.remove('hidden');
+      badge.classList.add('hidden');
+      downloadRow.classList.add('hidden');
+      progressBar.style.width = '5%';
+
+      const buffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+      const { jsPDF } = window.jspdf;
+      let outDoc = null;
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        statusText.textContent = `Mengompres halaman ${pageNum} dari ${pdf.numPages}...`;
+        progressBar.style.width = `${Math.round((pageNum / pdf.numPages) * 100)}%`;
+
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: cfg.scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        const imgData = canvas.toDataURL('image/jpeg', cfg.quality);
+
+        const orientation = viewport.width > viewport.height ? 'l' : 'p';
+        if (pageNum === 1) {
+          outDoc = new jsPDF({ orientation, unit: 'px', format: [viewport.width, viewport.height] });
+        } else {
+          outDoc.addPage([viewport.width, viewport.height], orientation);
+        }
+        outDoc.addImage(imgData, 'JPEG', 0, 0, viewport.width, viewport.height, undefined, 'FAST');
+      }
+
+      compressedPdfBlob = outDoc.output('blob');
+      compressedPdfName = file.name.replace(/\.pdf$/i, '') + '-compressed.pdf';
+
+      const savedPercent = Math.round(((file.size - compressedPdfBlob.size) / file.size) * 100);
+      statusText.textContent = 'Kompresi selesai';
+      badge.textContent = savedPercent > 0 ? `Hemat ${savedPercent}%` : 'Ukuran Optimal';
+      badge.classList.remove('hidden');
+      sizeDetail.innerHTML = `Ukuran Awal: <strong>${formatBytes(file.size)}</strong> → Hasil: <strong class="text-emerald-400">${formatBytes(compressedPdfBlob.size)}</strong>`;
+      downloadRow.classList.remove('hidden');
+    });
+
+    document.getElementById('compressDownloadBtn').addEventListener('click', () => {
+      if (compressedPdfBlob) triggerDownload(compressedPdfBlob, compressedPdfName);
+    });
+  </script>
+</body>
+</html>
